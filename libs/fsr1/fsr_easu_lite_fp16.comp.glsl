@@ -5,7 +5,7 @@
 layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
 
 layout(binding = 0) uniform sampler2D texSampler;
-layout(binding = 1,rgba16f) uniform writeonly image2D outImage;
+layout(binding = 1) uniform writeonly image2D outImage;
 
 #define A_GPU 1
 #define A_GLSL 1
@@ -32,5 +32,5 @@ void main()
 
     FsrEasuLiteH(color, uvec2(gl_GlobalInvocationID.xy), c1, c2, c3, c4);
 
-    imageStore(outImage, ivec2(gl_GlobalInvocationID.xy), f16vec4(color, 1.0));
+    imageStore(outImage, ivec2(gl_GlobalInvocationID.xy), vec4(color, 1.0));
 }
