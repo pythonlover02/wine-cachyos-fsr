@@ -1447,7 +1447,7 @@ static BOOL fs_hack_fsr_fp16( struct vulkan_physical_device *physical_device )
     if (allowed < 0)
     {
         allowed = !(e = getenv( "WINE_FULLSCREEN_FSR_FP16" )) || strcmp( e, "0" );
-        TRACE( "fsr fp16 shaders %s\n", allowed ? "allowed" : "disabled" );
+        WARN( "fsr fp16 shaders %s\n", allowed ? "allowed" : "disabled" );
     }
     if (!allowed) return FALSE;
 
