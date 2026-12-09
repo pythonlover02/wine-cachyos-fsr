@@ -2346,6 +2346,8 @@ BOOL fs_hack_is_fsr(BOOL *lite, float *sharpness)
         if (v) {
             strength = atoi(v);
         }
+        WARN("is_fsr: %s, is_lite = %s, sharpness: %2.4f\n",
+            is_fsr ? "TRUE" : "FALSE", is_fsr_lite ? "TRUE" : "FALSE", (float) strength / 10.0f);
     }
     if (lite) {
         *lite = is_fsr_lite;
@@ -2354,8 +2356,6 @@ BOOL fs_hack_is_fsr(BOOL *lite, float *sharpness)
         *sharpness = (float) strength / 10.0f;
     }
 
-    TRACE("is_fsr: %s, is_lite = %s, sharpness: %2.4f\n",
-        is_fsr ? "TRUE" : "FALSE", *lite ? "TRUE" : "FALSE", sharpness ? *sharpness : 0.0f);
     return is_fsr;
 }
 
@@ -2382,7 +2382,7 @@ static BOOL get_fsr_single_mode( UINT *mode )
         /* If the user mistyped the mode, return 'balanced' */
         else cached = 1;
         *mode = cached;
-        TRACE("found single mode: %d\n", cached);
+        WARN("found single mode: %d\n", cached);
         return TRUE;
     }
     return FALSE;
@@ -2405,7 +2405,7 @@ static BOOL get_fsr_custom_mode( SIZE *size )
         {
             size->cx = width;
             size->cy = height;
-            TRACE("found custom size: %dx%d\n", size->cx, size->cy);
+            WARN("found custom size: %dx%d\n", size->cx, size->cy);
             return TRUE;
         }
     }
