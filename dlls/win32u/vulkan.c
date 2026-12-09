@@ -1431,25 +1431,15 @@ static BOOL fs_hack_fsr_fp16_needs_ext( struct vulkan_physical_device *physical_
 }
 
 /* Whether the half precision FSR shaders can be used. They need shaderFloat16 and shaderInt16, which
- * are enabled on the device when this returns TRUE. WINE_FULLSCREEN_FSR_FP16=0 forces the fp32 shaders. */
+ * are enabled on the device when this returns TRUE. */
 static BOOL fs_hack_fsr_fp16( struct vulkan_physical_device *physical_device )
 {
     VkPhysicalDeviceShaderFloat16Int8Features float16_int8 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
     VkPhysicalDeviceFeatures2 features = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &float16_int8};
     struct vulkan_instance *instance = physical_device->instance;
-    static int allowed = -1;
-    const char *e;
-    float sharpness;
-    BOOL lite;
+    BOOL fp16;
 
-    if (!fs_hack_is_fsr( &lite, &sharpness )) return FALSE;
-
-    if (allowed < 0)
-    {
-        allowed = !(e = getenv( "WINE_FULLSCREEN_FSR_FP16" )) || strcmp( e, "0" );
-        WARN( "fsr fp16 shaders %s\n", allowed ? "allowed" : "disabled" );
-    }
-    if (!allowed) return FALSE;
+    if (!fs_hack_is_fsr( NULL, NULL, &fp16 ) || !fp16) return FALSE;
 
     /* vkGetPhysicalDeviceFeatures2 is core since Vulkan 1.1, shaderFloat16 since Vulkan 1.2 */
     if (physical_device->api_version < VK_API_VERSION_1_1 || instance->api_version < VK_API_VERSION_1_1) return FALSE;
@@ -3445,7 +3435,7 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
         if (!(capabilities.supportedUsageFlags & VK_IMAGE_USAGE_STORAGE_BIT))
             FIXME( "Swapchain does not support required VK_IMAGE_USAGE_STORAGE_BIT\n" );
 
-        swapchain->upscaler.is_fsr = fs_hack_is_fsr(&lite, &sharpness);
+        swapchain->upscaler.is_fsr = fs_hack_is_fsr(&lite, &sharpness, NULL);
         swapchain->upscaler.fsr.lite = lite;
         swapchain->upscaler.fsr.sharpness = sharpness;
         swapchain->upscaler.fsr.fp16 = swapchain->upscaler.is_fsr && fs_hack_fsr_fp16( physical_device );
