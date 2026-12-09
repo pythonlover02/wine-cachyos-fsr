@@ -3824,16 +3824,37 @@ static VkResult record_compute_cmd( struct vulkan_device *device, struct swapcha
     return VK_SUCCESS;
 }
 
-/* FSR at native resolution: no upscaling, only the rcas sharpening pass, reading the user image */
-static VkResult record_rcas_cmd(struct vulkan_device *device, struct swapchain *swapchain, struct fs_hack_image *hack)
+/* rcas pass, reading the input bound in fsr_set and writing the swapchain image */
+static void record_rcas_pass(struct vulkan_device *device, struct swapchain *swapchain, struct fs_hack_image *hack)
 {
-    VkImageMemoryBarrier barriers[2] = {{0}};
-    VkCommandBufferBeginInfo beginInfo = {0};
     union
     {
         uint32_t uint[8];
         float    fp[8];
     } c;
+
+    c.fp[0] = exp2f(-swapchain->upscaler.fsr.sharpness);
+    c.uint[1] = 0;
+    /* the shader clamps texel loads to this, so it is the last valid texel */
+    c.uint[2] = swapchain->host_extents.width - 1;
+    c.uint[3] = swapchain->host_extents.height - 1;
+    c.uint[4] = 0;
+    c.uint[5] = 0;
+    c.uint[6] = 0 + swapchain->host_extents.width;
+    c.uint[7] = 0 + swapchain->host_extents.height;
+
+    bind_pipeline(device, hack->cmd, &swapchain->fsr_rcas_pipeline, hack->fsr_set, c.uint);
+
+    /* local sizes in shader are 8 */
+    device->p_vkCmdDispatch(hack->cmd, ceil(swapchain->host_extents.width / 8.),
+            ceil(swapchain->host_extents.height / 8.), 1);
+}
+
+/* FSR at native resolution: no upscaling, only the rcas sharpening pass, reading the user image */
+static VkResult record_rcas_cmd(struct vulkan_device *device, struct swapchain *swapchain, struct fs_hack_image *hack)
+{
+    VkImageMemoryBarrier barriers[2] = {{0}};
+    VkCommandBufferBeginInfo beginInfo = {0};
     VkResult result;
 
     TRACE("recording rcas command\n");
@@ -3866,22 +3887,7 @@ static VkResult record_rcas_cmd(struct vulkan_device *device, struct swapchain *
                                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL, 2, barriers);
 
     /* rcas pass */
-
-    c.fp[0] = exp2f(-swapchain->upscaler.fsr.sharpness);
-    c.uint[1] = 0;
-    /* the shader clamps texel loads to this, so it is the last valid texel */
-    c.uint[2] = swapchain->host_extents.width - 1;
-    c.uint[3] = swapchain->host_extents.height - 1;
-    c.uint[4] = 0;
-    c.uint[5] = 0;
-    c.uint[6] = 0 + swapchain->host_extents.width;
-    c.uint[7] = 0 + swapchain->host_extents.height;
-
-    bind_pipeline(device, hack->cmd, &swapchain->fsr_rcas_pipeline, hack->fsr_set, c.uint);
-
-    /* local sizes in shader are 8 */
-    device->p_vkCmdDispatch(hack->cmd, ceil(swapchain->host_extents.width / 8.),
-            ceil(swapchain->host_extents.height / 8.), 1);
+    record_rcas_pass(device, swapchain, hack);
 
     /* transition swapchain image from GENERAL to PRESENT_SRC */
     barriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -4022,21 +4028,7 @@ static VkResult record_fsr_cmd(struct vulkan_device *device, struct swapchain *s
                                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL, 3, barriers);
 
     /* 2nd pass (rcas) */
-
-    c.fp[0] = exp2f(-swapchain->upscaler.fsr.sharpness);
-    /* the shader clamps texel loads to this, so it is the last valid texel */
-    c.uint[2] = swapchain->host_extents.width - 1;
-    c.uint[3] = swapchain->host_extents.height - 1;
-    c.uint[4] = 0;
-    c.uint[5] = 0;
-    c.uint[6] = 0 + swapchain->host_extents.width;
-    c.uint[7] = 0 + swapchain->host_extents.height;
-
-    bind_pipeline(device, hack->cmd, &swapchain->fsr_rcas_pipeline, hack->fsr_set, c.uint);
-
-    /* local sizes in shader are 8 */
-    device->p_vkCmdDispatch(hack->cmd, ceil(swapchain->host_extents.width / 8.),
-            ceil(swapchain->host_extents.height / 8.), 1);
+    record_rcas_pass(device, swapchain, hack);
 
     /* transition swapchain image from GENERAL to PRESENT_SRC */
     barriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
