@@ -2345,9 +2345,15 @@ static const char *get_upscaler_env( const char *name, const char *old_name )
 /* a WIDTHxHEIGHT value sets a custom size */
 static BOOL set_upscaler_size( struct fs_hack_upscaler_options *options, const char *value )
 {
+    static const UINT min_width = 320, min_height = 240;
     UINT width, height;
 
     if (sscanf( value, "%u%*[xX]%u", &width, &height ) != 2) return FALSE;
+    if (max( width, height ) < min_width || min( width, height ) < min_height)
+    {
+        WARN( "custom size %ux%u is smaller than %ux%u, ignoring it\n", width, height, min_width, min_height );
+        return TRUE;
+    }
     options->custom = TRUE;
     options->custom_size.cx = width;
     options->custom_size.cy = height;
