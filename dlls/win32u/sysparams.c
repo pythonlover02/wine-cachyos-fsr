@@ -2566,7 +2566,8 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
 
     const struct fs_hack_upscaler_options *options = fs_hack_get_upscaler_options();
     const BOOL is_fsr = options->type != FS_HACK_UPSCALER_BLIT;
-    SIZE fsr_size;
+    SIZE fsr_size, limit_size;
+    const BOOL is_limited = get_upscaler_size( max_size, &limit_size );
 
     count = 1 + ARRAY_SIZE(default_sizes) + ARRAY_SIZE(lowres_sizes) + modes_count;
     count += ARRAY_SIZE(fsr_factors) + 1;
@@ -2577,6 +2578,7 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
     for (i = 0; i < ARRAY_SIZE(default_sizes); i++)
     {
         if (default_sizes[i].cx > max_size.cx || default_sizes[i].cy > max_size.cy) continue;
+        if (is_limited && (default_sizes[i].cx > limit_size.cx || default_sizes[i].cy > limit_size.cy)) continue;
         count += add_screen_size( sizes, count, default_sizes[i] );
     }
 
@@ -2587,15 +2589,15 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
         count += ARRAY_SIZE(lowres_sizes);
     }
 
-    for (i = 0; is_fsr && i < ARRAY_SIZE(fsr_factors); i++)
+    for (i = 0; is_fsr && !is_limited && i < ARRAY_SIZE(fsr_factors); i++)
     {
         fsr_size = get_fsr_size( max_size, fsr_factors[i] );
         if ((fsr_size.cx < 800 || fsr_size.cy < 600) && !enable_lowres) continue;
         count += add_screen_size( sizes, count, fsr_size );
     }
 
-    if (get_upscaler_size( max_size, &fsr_size ) && (enable_lowres || (fsr_size.cx >= 800 && fsr_size.cy >= 600)))
-        count += add_screen_size( sizes, count, fsr_size );
+    if (is_limited && (enable_lowres || (limit_size.cx >= 800 && limit_size.cy >= 600)))
+        count += add_screen_size( sizes, count, limit_size );
 
     for (mode = modes; mode && modes_count; mode = NEXT_DEVMODEW(mode), modes_count--)
     {
@@ -2603,6 +2605,7 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
         SIZE size = {.cx = max( width, height ), .cy = min( width, height )};
         if (!size.cx || (size.cx < 800 && !enable_lowres) || size.cx > max_size.cx) continue;
         if (!size.cy || (size.cy < 600 && !enable_lowres) || size.cy > max_size.cy) continue;
+        if (is_limited && (size.cx > limit_size.cx || size.cy > limit_size.cy)) continue;
         count += add_screen_size( sizes, count, size );
     }
 
