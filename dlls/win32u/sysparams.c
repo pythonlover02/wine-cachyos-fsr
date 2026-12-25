@@ -2600,12 +2600,18 @@ static UINT add_virtual_mode( DEVMODEW *modes, UINT count, const DEVMODEW *mode,
 static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, UINT modes_count,
                                UINT *sizes_count )
 {
-    static SIZE lowres_sizes[] =
+    static const SIZE compat_sizes[] =
     {
         /* 4:3 */
         { 640,  480},
+        { 800,  600},
+        {1024,  768},
         /* 16:9 */
         { 960,  540},
+        {1280,  720},
+        /* 16:10 */
+        { 960,  600},
+        {1280,  800},
     };
     static SIZE default_sizes[] =
     {
@@ -2650,7 +2656,7 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
     SIZE fsr_size, limit_size;
     const BOOL is_limited = get_upscaler_size( max_size, &limit_size );
 
-    count = 1 + ARRAY_SIZE(default_sizes) + ARRAY_SIZE(lowres_sizes) + modes_count;
+    count = 1 + ARRAY_SIZE(default_sizes) + ARRAY_SIZE(compat_sizes) + modes_count;
     count += ARRAY_SIZE(fsr_factors) + 1;
     if (!(sizes = malloc( count * sizeof(*sizes) ))) return NULL;
 
@@ -2664,10 +2670,13 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
     }
 
     /* Titan Souls renders incorrectly if we report modes smaller than 800x600 */
-    if ((enable_lowres = (!(env = getenv( "SteamAppId" )) || (strcmp( env, "297130" ) && strcmp( env, "403640" )))))
+    enable_lowres = !(env = getenv( "SteamAppId" )) || (strcmp( env, "297130" ) && strcmp( env, "403640" ));
+
+    for (i = 0; i < ARRAY_SIZE(compat_sizes); i++)
     {
-        memcpy( sizes + count, lowres_sizes, ARRAY_SIZE(lowres_sizes) * sizeof(*sizes) );
-        count += ARRAY_SIZE(lowres_sizes);
+        if (compat_sizes[i].cx > max_size.cx || compat_sizes[i].cy > max_size.cy) continue;
+        if ((compat_sizes[i].cx < 800 || compat_sizes[i].cy < 600) && !enable_lowres) continue;
+        count += add_screen_size( sizes, count, compat_sizes[i] );
     }
 
     for (i = 0; is_fsr && !is_limited && i < ARRAY_SIZE(fsr_factors); i++)
