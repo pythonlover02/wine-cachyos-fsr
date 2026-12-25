@@ -2407,6 +2407,8 @@ static void init_upscaler_options(void)
     if ((e = get_upscaler_env( "WINE_FULLSCREEN_UPSCALER_INTEGER", "WINE_FULLSCREEN_INTEGER_SCALING" )))
         options->integer = !!strcmp( e, "0" );
 
+    if ((e = getenv( "WINE_FULLSCREEN_UPSCALER_FORCED" ))) options->forced = !!strcmp( e, "0" );
+
     if ((e = get_upscaler_env( "WINE_FULLSCREEN_UPSCALER_SHARPNESS", "WINE_FULLSCREEN_FSR_STRENGTH" )))
         options->sharpness = atoi( e );
 
@@ -2425,8 +2427,9 @@ static void init_upscaler_options(void)
         if ((e = getenv( "WINE_FULLSCREEN_FSR_CUSTOM_MODE" ))) set_upscaler_size( options, e );
     }
 
-    WARN( "upscaler: %s, integer: %s, sharpness: %d, fp16: %s, mode: %d, custom size: %s\n",
-          options->nearest ? "nearest" : names[options->type], options->integer ? "TRUE" : "FALSE", options->sharpness,
+    WARN( "upscaler: %s, integer: %s, forced: %s, sharpness: %d, fp16: %s, mode: %d, custom size: %s\n",
+          options->nearest ? "nearest" : names[options->type], options->integer ? "TRUE" : "FALSE",
+          options->forced ? "TRUE" : "FALSE", options->sharpness,
           options->fp16 ? "TRUE" : "FALSE", options->mode,
           options->custom ? wine_dbg_sprintf( "%dx%d", (int)options->custom_size.cx, (int)options->custom_size.cy ) : "none" );
 
@@ -2774,7 +2777,8 @@ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEV
         if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
         {
             /* start new displays at the upscaler size, so that every window is upscaled */
-            if (first && !is_virtual_desktop() && get_upscaler_mode( &physical, &virtual ))
+            if (first && !is_virtual_desktop() && fs_hack_get_upscaler_options()->forced &&
+                get_upscaler_mode( &physical, &virtual ))
             {
                 WARN( "Starting display %u at %s for the fullscreen hack upscaler\n", source->id,
                       debugstr_devmodew( &virtual ) );
