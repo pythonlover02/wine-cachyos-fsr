@@ -2704,7 +2704,7 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
     return sizes;
 }
 
-static DEVMODEW *get_virtual_modes( const DEVMODEW *initial, const DEVMODEW *maximum,
+static DEVMODEW *get_virtual_modes( const DEVMODEW *initial, const DEVMODEW *maximum, const DEVMODEW *forced,
                                     const DEVMODEW *host_modes, UINT host_modes_count, UINT32 *modes_count )
 {
     UINT depths[] = {8, 16, initial->dmBitsPerPel}, freqs[] = {60, -1}, sizes_count, i, j, f, count = 0;
@@ -2729,6 +2729,8 @@ static DEVMODEW *get_virtual_modes( const DEVMODEW *initial, const DEVMODEW *max
     if (freqs[1] <= 60) freqs[1] = 0;
 
     if (!(screen_sizes = get_screen_sizes( maximum, host_modes, host_modes_count, &sizes_count ))) return NULL;
+    /* the forced upscaler size replaces the host size, so nothing above it is listed */
+    if (forced) initial = maximum = forced;
     modes = malloc( (2 * ARRAY_SIZE(freqs) * ARRAY_SIZE(depths) * (sizes_count + 2) + 1) * sizeof(*modes) );
 
     if ((env = getenv( "SteamAppId" )) && !strcmp( env, "403640" ))
@@ -2803,7 +2805,8 @@ static BOOL get_upscaler_mode( const DEVMODEW *physical, DEVMODEW *mode )
 static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEVMODEW *host_modes, void *param )
 {
     struct device_manager_ctx *ctx = param;
-    DEVMODEW dummy, physical, detached = *current, virtual, *virtual_modes = NULL;
+    DEVMODEW dummy, physical, detached = *current, virtual, forced, *virtual_modes = NULL;
+    BOOL set_registry = FALSE;
     UINT virtual_count, modes_count = host_modes_count;
     const DEVMODEW *modes = host_modes;
     struct source *source;
@@ -2822,7 +2825,8 @@ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEV
     else if (emulate_modelist)
     {
         physical = *current;
-        if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
+        if ((virtual_modes = get_virtual_modes( current, &physical, NULL, host_modes, host_modes_count,
+                                                &virtual_count )))
         {
             modes_count = virtual_count;
             modes = virtual_modes;
@@ -2852,18 +2856,22 @@ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEV
     else
     {
         BOOL first = !read_source_mode( source->key, ENUM_CURRENT_SETTINGS, &virtual );
+        BOOL use_forced = !is_virtual_desktop() && fs_hack_get_upscaler_options()->forced &&
+                          get_upscaler_mode( &physical, &forced );
 
         if (first || is_detached_mode( &virtual )) virtual = physical;
 
-        if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
+        if ((virtual_modes = get_virtual_modes( current, &physical, use_forced ? &forced : NULL,
+                                                host_modes, host_modes_count, &virtual_count )))
         {
-            /* start new displays at the upscaler size, so that every window is upscaled */
-            if (first && !is_virtual_desktop() && fs_hack_get_upscaler_options()->forced &&
-                get_upscaler_mode( &physical, &virtual ))
+            /* keep the displays within the forced upscaler size, so that every window is upscaled */
+            if (use_forced && (virtual.dmPelsWidth > forced.dmPelsWidth || virtual.dmPelsHeight > forced.dmPelsHeight))
             {
+                virtual = forced;
                 WARN( "Starting display %u at %s for the fullscreen hack upscaler\n", source->id,
                       debugstr_devmodew( &virtual ) );
                 ctx->upscaler_modes = TRUE;
+                set_registry = TRUE;
             }
 
             modes_count = virtual_count;
@@ -2874,7 +2882,7 @@ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEV
         }
     }
 
-    if (current == &detached || !read_source_mode( source->key, ENUM_REGISTRY_SETTINGS, &dummy ))
+    if (current == &detached || set_registry || !read_source_mode( source->key, ENUM_REGISTRY_SETTINGS, &dummy ))
         write_source_mode( source->key, ENUM_REGISTRY_SETTINGS, current );
     write_source_mode( source->key, ENUM_CURRENT_SETTINGS, current );
 
@@ -3492,7 +3500,7 @@ static BOOL add_virtual_source( struct device_manager_ctx *ctx )
     add_monitor( &monitor, ctx );
 
     /* Expose the virtual source display modes as physical modes, to avoid DPI scaling */
-    if (!(modes = get_virtual_modes( &initial, &maximum, NULL, 0, &modes_count ))) return STATUS_NO_MEMORY;
+    if (!(modes = get_virtual_modes( &initial, &maximum, NULL, NULL, 0, &modes_count ))) return STATUS_NO_MEMORY;
     add_modes( &current, modes_count, modes, ctx );
     free( modes );
 
