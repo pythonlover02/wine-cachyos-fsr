@@ -223,9 +223,8 @@ struct fs_hack_upscaler_options
     BOOL fp16;          /* use the half precision shaders when the device supports them */
     BOOL nearest;       /* blit without filtering */
     BOOL integer;       /* scale the emulated display modes by whole multiples */
-    BOOL forced;        /* start the displays at the upscaler size, with nothing listed above it */
-    int mode;           /* index of the mode size to report, -1 for none */
-    BOOL custom;        /* report custom_size as a mode */
+    int mode;           /* index of the mode size to start the displays at, -1 for none */
+    BOOL custom;        /* start the displays at custom_size */
     SIZE custom_size;
 };
 

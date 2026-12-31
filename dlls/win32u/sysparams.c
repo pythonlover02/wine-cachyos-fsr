@@ -2390,7 +2390,6 @@ enum upscaler_key
     UPSCALER_KEY_SHARPNESS,
     UPSCALER_KEY_INTEGER,
     UPSCALER_KEY_FP16,
-    UPSCALER_KEY_FORCED,
     UPSCALER_KEY_COUNT,
 };
 
@@ -2430,8 +2429,6 @@ static BOOL set_upscaler_option( struct fs_hack_upscaler_options *options, enum 
         return get_upscaler_bool( value, &options->integer );
     case UPSCALER_KEY_FP16:
         return get_upscaler_bool( value, &options->fp16 );
-    case UPSCALER_KEY_FORCED:
-        return get_upscaler_bool( value, &options->forced );
     case UPSCALER_KEY_COUNT:
         break;
     }
@@ -2447,7 +2444,6 @@ static void parse_upscaler_entry( struct fs_hack_upscaler_options *options, char
         [UPSCALER_KEY_SHARPNESS] = "sharpness",
         [UPSCALER_KEY_INTEGER] = "integer",
         [UPSCALER_KEY_FP16] = "fp16",
-        [UPSCALER_KEY_FORCED] = "forced",
     };
     char *value = strchr( entry, '=' );
     UINT key;
@@ -2499,10 +2495,9 @@ static void init_upscaler_options(void)
         parse_upscaler_entry( options, entry, seen );
     }
 
-    WARN( "upscaler: %s, integer: %s, forced: %s, sharpness: %d, fp16: %s, mode: %d, custom size: %s\n",
+    WARN( "upscaler: %s, integer: %s, sharpness: %d, fp16: %s, mode: %d, custom size: %s\n",
           options->nearest ? "nearest" : upscaler_names[options->type], options->integer ? "TRUE" : "FALSE",
-          options->forced ? "TRUE" : "FALSE", options->sharpness,
-          options->fp16 ? "TRUE" : "FALSE", options->mode,
+          options->sharpness, options->fp16 ? "TRUE" : "FALSE", options->mode,
           options->custom ? wine_dbg_sprintf( "%dx%d", (int)options->custom_size.cx, (int)options->custom_size.cy ) : "none" );
 
     options->initialized = TRUE;
@@ -2856,8 +2851,7 @@ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEV
     else
     {
         BOOL first = !read_source_mode( source->key, ENUM_CURRENT_SETTINGS, &virtual );
-        BOOL use_forced = !is_virtual_desktop() && fs_hack_get_upscaler_options()->forced &&
-                          get_upscaler_mode( &physical, &forced );
+        BOOL use_forced = !is_virtual_desktop() && get_upscaler_mode( &physical, &forced );
 
         if (first || is_detached_mode( &virtual )) virtual = physical;
 
