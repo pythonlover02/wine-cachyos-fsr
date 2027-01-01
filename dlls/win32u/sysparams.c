@@ -2699,7 +2699,7 @@ static SIZE *get_screen_sizes( const DEVMODEW *maximum, const DEVMODEW *modes, U
     return sizes;
 }
 
-static DEVMODEW *get_virtual_modes( const DEVMODEW *initial, const DEVMODEW *maximum, const DEVMODEW *forced,
+static DEVMODEW *get_virtual_modes( const DEVMODEW *initial, const DEVMODEW *maximum, const DEVMODEW *upscaler,
                                     const DEVMODEW *host_modes, UINT host_modes_count, UINT32 *modes_count )
 {
     UINT depths[] = {8, 16, initial->dmBitsPerPel}, freqs[] = {60, -1}, sizes_count, i, j, f, count = 0;
@@ -2724,8 +2724,8 @@ static DEVMODEW *get_virtual_modes( const DEVMODEW *initial, const DEVMODEW *max
     if (freqs[1] <= 60) freqs[1] = 0;
 
     if (!(screen_sizes = get_screen_sizes( maximum, host_modes, host_modes_count, &sizes_count ))) return NULL;
-    /* the forced upscaler size replaces the host size, so nothing above it is listed */
-    if (forced) initial = maximum = forced;
+    /* the upscaler size replaces the host size, so nothing above it is listed */
+    if (upscaler) initial = maximum = upscaler;
     modes = malloc( (2 * ARRAY_SIZE(freqs) * ARRAY_SIZE(depths) * (sizes_count + 2) + 1) * sizeof(*modes) );
 
     if ((env = getenv( "SteamAppId" )) && !strcmp( env, "403640" ))
@@ -2800,7 +2800,7 @@ static BOOL get_upscaler_mode( const DEVMODEW *physical, DEVMODEW *mode )
 static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEVMODEW *host_modes, void *param )
 {
     struct device_manager_ctx *ctx = param;
-    DEVMODEW dummy, physical, detached = *current, virtual, forced, *virtual_modes = NULL;
+    DEVMODEW dummy, physical, detached = *current, virtual, upscaler, *virtual_modes = NULL;
     BOOL set_registry = FALSE;
     UINT virtual_count, modes_count = host_modes_count;
     const DEVMODEW *modes = host_modes;
@@ -2851,18 +2851,19 @@ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEV
     else
     {
         BOOL first = !read_source_mode( source->key, ENUM_CURRENT_SETTINGS, &virtual );
-        BOOL use_forced = !is_virtual_desktop() && get_upscaler_mode( &physical, &forced );
+        BOOL is_upscaled = !is_virtual_desktop() && get_upscaler_mode( &physical, &upscaler );
 
         if (first || is_detached_mode( &virtual )) virtual = physical;
 
-        if ((virtual_modes = get_virtual_modes( current, &physical, use_forced ? &forced : NULL,
+        if ((virtual_modes = get_virtual_modes( current, &physical, is_upscaled ? &upscaler : NULL,
                                                 host_modes, host_modes_count, &virtual_count )))
         {
-            /* keep the displays within the forced upscaler size, so that every window is upscaled */
-            if (use_forced && (virtual.dmPelsWidth > forced.dmPelsWidth || virtual.dmPelsHeight > forced.dmPelsHeight))
+            /* keep the displays within the upscaler size, so that every window is upscaled */
+            if (is_upscaled &&
+                (virtual.dmPelsWidth > upscaler.dmPelsWidth || virtual.dmPelsHeight > upscaler.dmPelsHeight))
             {
-                virtual = forced;
-                WARN( "Starting display %u at %s for the fullscreen hack upscaler\n", source->id,
+                virtual = upscaler;
+                WARN( "Setting display %u to %s for the fullscreen hack upscaler\n", source->id,
                       debugstr_devmodew( &virtual ) );
                 ctx->upscaler_modes = TRUE;
                 set_registry = TRUE;
